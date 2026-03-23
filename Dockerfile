@@ -32,8 +32,8 @@ RUN npm run build
 # Compile server TypeScript → dist-server/ via esbuild.
 # tsc is not used here because server files import from src/ which uses
 # Vite-style bare relative imports incompatible with Node ESM output.
-# esbuild bundles everything into individual CJS-compatible JS files and
-# rewrites all imports at compile time, bypassing the extension issue.
+# esbuild bundles the entry point and all local imports into a single ESM file,
+# resolving import paths at bundle time and bypassing the extension issue.
 # --platform=node ensures native Node.js module semantics.
 # --packages=external keeps node_modules out of the bundle so native addons
 # (better-sqlite3, @resvg/resvg-js) load from node_modules at runtime.
