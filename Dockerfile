@@ -10,12 +10,12 @@ RUN apk add --no-cache python3 make g++
 
 # Copy dependency manifests and workspace packages first — maximise layer cache.
 # These change less often than application source.
-COPY package.json package-lock.json ./
+COPY package.json ./
 COPY packages/ ./packages/
 COPY apps/ ./apps/
 
-# Full install including devDependencies (lockfile pins exact versions)
-RUN npm ci
+# Full install including devDependencies
+RUN npm install
 
 # Copy remaining source (respects .dockerignore)
 COPY . .
@@ -29,20 +29,8 @@ ENV BUILD_RELEASE_DATE=$BUILD_RELEASE_DATE
 # Compile Vite frontend → dist/  and write dist/web-artifact-manifest.json
 RUN npm run build
 
-# Compile server TypeScript → dist-server/ via esbuild.
-# tsc is not used here because server files import from src/ which uses
-# Vite-style bare relative imports incompatible with Node ESM output.
-# esbuild bundles everything into individual CJS-compatible JS files and
-# rewrites all imports at compile time, bypassing the extension issue.
-# --platform=node ensures native Node.js module semantics.
-# --packages=external keeps node_modules out of the bundle so native addons
-# (better-sqlite3, @resvg/resvg-js) load from node_modules at runtime.
-RUN npx esbuild server/index.ts \
-      --bundle \
-      --platform=node \
-      --format=esm \
-      --packages=external \
-      --outfile=dist-server/server/index.js
+# Compile server TypeScript → dist-server/
+RUN npx tsc -p tsconfig.server.json
 
 # Copy public/ into dist-server/public/
 # The server resolves: path.join(__dirname, '..', 'public')
