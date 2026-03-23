@@ -44,7 +44,7 @@ Required by:
 2. `npm install` (or `npm ci` once lockfile is committed) — full install including devDependencies.
 3. Copy remaining source (`.`, respecting `.dockerignore`).
 4. `npm run build` — Vite compiles frontend to `dist/`; `finalize-web-build.mjs` writes `dist/web-artifact-manifest.json`. Accepts build args `GIT_COMMIT_SHA` (defaults to `uncommitted`) and `BUILD_RELEASE_DATE` (defaults to build-time ISO timestamp).
-5. `npx tsc -p tsconfig.server.json` — compiles `server/**/*` to `dist-server/` (entry: `dist-server/server/index.js`).
+5. `npx esbuild server/index.ts --bundle --platform=node --format=esm --packages=external --outfile=dist-server/server/index.js` — bundles the server entry point to `dist-server/server/index.js`. `tsc` cannot be used here because `server/` files import from `src/` which uses extensionless Vite-style relative imports incompatible with `tsc --moduleResolution NodeNext`. esbuild resolves all local imports at bundle time while keeping `node_modules` external so native addons (`better-sqlite3`, `@resvg/resvg-js`) load from `node_modules` at runtime.
 6. Copy `public/` into `dist-server/public/` — the server resolves static assets via `path.join(__dirname, '..', 'public')`, where `__dirname` at runtime is `/app/dist-server/server`, so the resolved path is `/app/dist-server/public`.
 7. `npm prune --omit=dev` — removes devDependencies in-place without re-downloading or recompiling native modules (preferred over `npm ci --omit=dev` which would delete and reinstall `node_modules`).
 
