@@ -20,7 +20,7 @@ The Dockerfile will use `npm install` as the install command. Once the lockfile 
 
 ## Stage 1: builder
 
-**Base:** `zot.tail48c2e7.ts.net/docker.io/library/node:22-alpine`
+**Base:** `zot.tail48c2e7.ts.net/proxy-dockerio/library/node:22-alpine`
 
 **WORKDIR:** `/app`
 
@@ -52,7 +52,7 @@ Required by:
 
 ## Stage 2: runtime
 
-**Base:** `zot.tail48c2e7.ts.net/docker.io/library/node:22-alpine`
+**Base:** `zot.tail48c2e7.ts.net/proxy-dockerio/library/node:22-alpine`
 
 **WORKDIR:** `/app`
 
