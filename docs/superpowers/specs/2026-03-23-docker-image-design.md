@@ -10,11 +10,21 @@ Base image registry: `zot.tail48c2e7.ts.net` (pull-through proxy for Docker Hub)
 
 ---
 
+## Prerequisites
+
+`package-lock.json` is currently listed in `.gitignore`. Docker builds require a deterministic install. Before building the image, remove `package-lock.json` from `.gitignore` and commit it. Until then, the Dockerfile uses `npm install` instead of `npm ci` — which works but is non-reproducible.
+
+The Dockerfile will use `npm install` as the install command. Once the lockfile is committed, it can be changed to `npm ci` with no other changes.
+
+---
+
 ## Stage 1: builder
 
 **Base:** `zot.tail48c2e7.ts.net/docker.io/library/node:22-alpine`
 
-**Purpose:** Compile frontend, compile server TypeScript, and produce a prod-only `node_modules` with native modules compiled for the target platform.
+**WORKDIR:** `/app`
+
+**Purpose:** Compile frontend, compile server TypeScript, and prune devDependencies to leave a prod-only `node_modules` with native modules compiled for the target platform.
 
 ### Build tools
 
@@ -30,18 +40,21 @@ Required by:
 
 ### Steps
 
-1. Copy `package.json`, `package-lock.json`, `packages/`, `apps/` first — these change infrequently, maximising Docker layer cache.
-2. `npm ci` — full install including devDependencies.
+1. Copy `package.json` (and `package-lock.json` once committed), `packages/`, `apps/` first — these change infrequently, maximising Docker layer cache.
+2. `npm install` (or `npm ci` once lockfile is committed) — full install including devDependencies.
 3. Copy remaining source (`.`, respecting `.dockerignore`).
-4. `npm run build` — Vite compiles frontend to `dist/`; `finalize-web-build.mjs` writes `dist/web-artifact-manifest.json`. Accepts build arg `GIT_COMMIT_SHA` (defaults to `uncommitted`).
+4. `npm run build` — Vite compiles frontend to `dist/`; `finalize-web-build.mjs` writes `dist/web-artifact-manifest.json`. Accepts build args `GIT_COMMIT_SHA` (defaults to `uncommitted`) and `BUILD_RELEASE_DATE` (defaults to build-time ISO timestamp).
 5. `npx tsc -p tsconfig.server.json` — compiles `server/**/*` to `dist-server/` (entry: `dist-server/server/index.js`).
-6. `npm ci --omit=dev` — removes devDependencies in-place, leaving only production deps with compiled native modules.
+6. Copy `public/` into `dist-server/public/` — the server resolves static assets via `path.join(__dirname, '..', 'public')`, where `__dirname` at runtime is `/app/dist-server/server`, so the resolved path is `/app/dist-server/public`.
+7. `npm prune --omit=dev` — removes devDependencies in-place without re-downloading or recompiling native modules (preferred over `npm ci --omit=dev` which would delete and reinstall `node_modules`).
 
 ---
 
 ## Stage 2: runtime
 
 **Base:** `zot.tail48c2e7.ts.net/docker.io/library/node:22-alpine`
+
+**WORKDIR:** `/app`
 
 **Purpose:** Minimal runtime image. No build tools, no devDependencies.
 
@@ -55,9 +68,10 @@ Required by:
 |---|---|---|
 | `/app/node_modules` | `/app/node_modules` | Production deps + compiled native modules |
 | `/app/dist` | `/app/dist` | Vite frontend bundle |
-| `/app/dist-server` | `/app/dist-server` | Compiled server JS |
-| `/app/public` | `/app/public` | Static assets served by Express |
+| `/app/dist-server` | `/app/dist-server` | Compiled server JS + `public/` static assets |
 | `/app/package.json` | `/app/package.json` | Workspace module resolution |
+
+Note: `public/` is nested inside `dist-server/` (see step 6 above), so it is included in the `dist-server` copy automatically.
 
 ### Environment
 
@@ -93,12 +107,14 @@ CMD ["node", "dist-server/server/index.js"]
 | Arg | Default | Purpose |
 |---|---|---|
 | `GIT_COMMIT_SHA` | `uncommitted` | Embedded in `dist/web-artifact-manifest.json` |
+| `BUILD_RELEASE_DATE` | _(build-time ISO timestamp)_ | Embedded in `dist/web-artifact-manifest.json` |
 
 ---
 
-## .dockerignore
+## Notes
 
-The existing `.dockerignore` already excludes `node_modules`, `dist`, `dist-server`, `*.db`, `.git`, and `docs/*` (with `docs/agent-docs.md` allowed). No changes needed.
+- **`.proof-build-info.json`:** `server/build-info.ts` attempts to read `dist-server/.proof-build-info.json` at startup. The server handles its absence gracefully (catches the error and returns defaults), so no action is required. The `/health` endpoint will return `buildInfo: {}` if the file is absent.
+- **`.dockerignore`:** The existing file already excludes `node_modules`, `dist`, `dist-server`, `*.db`, `.git`, and `docs/*` (with `docs/agent-docs.md` allowed). No changes needed.
 
 ---
 
